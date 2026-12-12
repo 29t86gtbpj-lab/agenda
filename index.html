@@ -139,7 +139,7 @@ function painel(){
 }
 
 function showRow(s){
-  return `<div class="row"><div style="display:flex;gap:12px;align-items:center"><div class="time">${esc(s.hora||"--:--")}</div><div><b>${esc(s.local||"Show")} · ${esc(s.cidade)}</b><div class="mut">${s.data.slice(8)}/${s.data.slice(5,7)} · ${esc(s.grupo||"")} ${s.instr?"· "+esc(s.instr):""}<br>${s.pago?'<span class="pago">Recebido</span>':'<span class="pend">A receber</span>'} · ${brl(s.cache)}</div></div></div><button class="btn s" data-a="edit" data-id="${esc(s.id)}">✎</button></div>`;
+  return `<div class="row"><div style="display:flex;gap:12px;align-items:center"><div class="time">${esc(s.hora||"--:--")}</div><div><b>${esc(s.local||"Show")} · ${esc(s.cidade)}</b><div class="mut">${s.data.slice(8)}/${s.data.slice(5,7)} · ${esc(s.grupo||"")} ${s.instr?"· "+esc(s.instr):""}<br>${s.pago?'<span class="pago">Recebido</span>':'<span class="pend">A receber</span>'} · ${brl(s.cache)}</div></div></div><div style="display:flex;gap:6px">${s.whats?`<button class="btn s" data-a="wa" data-id="${esc(s.id)}">💬</button>`:""}<button class="btn s" data-a="edit" data-id="${esc(s.id)}">✎</button></div></div>`;
 }
 
 function agenda(){
@@ -192,6 +192,7 @@ function dados(){
 function listAll(all){const q=S.q.toLowerCase();return all.filter(s=>!q||(s.cidade+" "+s.local+" "+s.grupo).toLowerCase().includes(q)).map(showRow).join("")||`<p class="sub" style="padding:16px 0">Nada encontrado.</p>`}
 
 /* ---------- modal ---------- */
+function waLink(s){let n=(s.whats||"").replace(/\D/g,"");if(!n)return null;if(n.length<=11)n="55"+n;const [y,m,d]=s.data.split("-");const msg="Olá! Confirmando o show na minha agenda:\n\n📅 Data: "+d+"/"+m+"/"+y+"\n🕗 Horário: "+(s.hora||"a combinar")+"\n📍 Local: "+(s.local||"-")+(s.cidade?" – "+s.cidade:"")+"\n🎸 Instrumento: "+(s.instr||"-")+"\n💰 Valor: "+brl(s.cache)+"\n\nQualquer mudança me avise. Obrigado!";return "https://wa.me/"+n+"?text="+encodeURIComponent(msg)}
 function openForm(id){
   const s=S.shows.find(x=>x.id===id)||{id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),data:S.sel,hora:"20:00",instr:"Violão",pago:false,cache:"",despesa:""};
   const isNew=!S.shows.some(x=>x.id===s.id);
@@ -203,14 +204,15 @@ function openForm(id){
    <label>Instrumento</label><select id="f_instr">${["Violão","Cavaquinho","Violão + Cavaquinho"].map(o=>`<option ${s.instr===o?"selected":""}>${o}</option>`).join("")}</select>
    <div class="two">${f("cache","Cachê (R$)","number","200")}${f("despesa","Despesas (R$)","number","0")}</div>
    <label class="chk"><input id="f_pago" type="checkbox" ${s.pago?"checked":""}> Cachê já recebido</label>
+   ${f("whats","WhatsApp do contratante (com DDD)","tel","14 99999-9999")}
    ${f("obs","Observações","text","")}
-   <div style="display:flex;gap:10px;margin-top:20px"><button class="btn p" style="flex:1" data-a="save" data-id="${esc(s.id)}">Salvar</button>${isNew?"":`<button class="btn d" data-a="del" data-id="${esc(s.id)}">${S.confirmDel===s.id?"Confirmar exclusão":"Excluir"}</button>`}</div></div></div>`;
+   <button class="btn" style="width:100%;margin-top:18px" data-a="savewa" data-id="${esc(s.id)}">💬 Salvar e enviar no WhatsApp</button><div style="display:flex;gap:10px;margin-top:10px"><button class="btn p" style="flex:1" data-a="save" data-id="${esc(s.id)}">Salvar</button>${isNew?"":`<button class="btn d" data-a="del" data-id="${esc(s.id)}">${S.confirmDel===s.id?"Confirmar exclusão":"Excluir"}</button>`}</div></div></div>`;
 }
 function closeModal(){document.getElementById("modal").innerHTML=""}
 function readForm(id){
   const v=k=>document.getElementById("f_"+k).value;
   const d=v("data");if(!d)return null;
-  return{id,data:d,hora:v("hora"),local:v("local").trim(),cidade:v("cidade").trim(),grupo:v("grupo").trim(),instr:v("instr"),cache:+v("cache")||0,despesa:+v("despesa")||0,pago:document.getElementById("f_pago").checked,obs:v("obs").trim()};
+  return{id,data:d,hora:v("hora"),local:v("local").trim(),cidade:v("cidade").trim(),grupo:v("grupo").trim(),instr:v("instr"),cache:+v("cache")||0,despesa:+v("despesa")||0,pago:document.getElementById("f_pago").checked,obs:v("obs").trim(),whats:v("whats").trim()};
 }
 
 /* ---------- render / eventos ---------- */
@@ -234,6 +236,8 @@ document.addEventListener("click",async e=>{
   else if(a==="close")closeModal();
   else if(a==="save"){const s=readForm(t.dataset.id);if(s){closeModal();S.sel=s.data;S.y=+s.data.slice(0,4);S.m=+s.data.slice(5,7)-1;await save(s)}}
   else if(a==="del"){if(S.confirmDel===t.dataset.id)remove(t.dataset.id);else{S.confirmDel=t.dataset.id;t.textContent="Confirmar exclusão"}}
+  else if(a==="wa"){const x=S.shows.find(z=>z.id===t.dataset.id);const u=x&&waLink(x);if(u)window.open(u,"_blank")}
+  else if(a==="savewa"){const x=readForm(t.dataset.id);if(x){const u=waLink(x);if(!u){const tt=document.getElementById("toast");tt.innerHTML='<div class="toast">Preencha o WhatsApp do contratante</div>';setTimeout(()=>{tt.innerHTML=""},3000);return}window.open(u,"_blank");closeModal();S.sel=x.data;S.y=+x.data.slice(0,4);S.m=+x.data.slice(5,7)-1;await save(x)}}
   else if(a==="fmode"){S.fmode=t.dataset.v;render()}
   else if(a==="wprev"||a==="wnext"){const b=wkBase();S.wk=isoD(new Date(b.getFullYear(),b.getMonth(),b.getDate()+(a==="wnext"?7:-7)));render()}
   else if(a==="wnow"){S.wk=null;render()}
@@ -251,6 +255,7 @@ async function exportCsv(){
 /* ---------- sincronização (Firebase) ---------- */
 const FIREBASE_CONFIG={apiKey:"AIzaSyCcK_rRI_45rSwszYmYAz1nLCZCBQfg04k",authDomain:"pulse-agenda.firebaseapp.com",databaseURL:"https://pulse-agenda-default-rtdb.firebaseio.com",projectId:"pulse-agenda",storageBucket:"pulse-agenda.firebasestorage.app",messagingSenderId:"703800072814",appId:"1:703800072814:web:2bd4848e94f1906c80247f"};
 const LOGIN_EMAIL="agenda@pulse.app";
+const AUTO_SENHA="12345678"; // TESTE: entra sozinho. Para voltar a pedir senha, troque por ""
 function showLogin(msg,onGo){
   document.getElementById("login").innerHTML=`<div class="modal" style="align-items:center;padding:20px"><div class="sheet" style="border-radius:24px;max-width:380px"><div class="eyebrow">PULSE</div><h2 style="margin-top:6px">Entrar na agenda</h2><label>Senha</label><input id="pw" type="password" placeholder="Digite a senha"><p id="lm" class="sub" style="color:var(--bad);margin-top:10px">${esc(msg||"")}</p>${onGo?'<button id="lb" class="btn p" style="width:100%;margin-top:12px">Entrar</button>':""}</div></div>`;
   if(onGo){const go=()=>onGo(document.getElementById("pw").value);document.getElementById("lb").onclick=go;document.getElementById("pw").onkeydown=e=>{if(e.key==="Enter")go()}}
@@ -263,10 +268,10 @@ function hideLogin(){document.getElementById("login").innerHTML=""}
   firebase.initializeApp(FIREBASE_CONFIG);
   const auth=firebase.auth(),ref=firebase.database().ref("shows");
   dbCol={doc:id=>({set:o=>ref.child(id).set(o),delete:()=>ref.child(id).remove()})};
-  let on=false;
+  let on=false,tried=false;
   const login=pw=>{document.getElementById("lm").textContent="Entrando…";auth.signInWithEmailAndPassword(LOGIN_EMAIL,pw).catch(e=>{const c=e&&e.code||"";const m={"auth/invalid-credential":"Senha incorreta.","auth/wrong-password":"Senha incorreta.","auth/user-not-found":"Usuário agenda@pulse.app não existe no Firebase.","auth/too-many-requests":"Muitas tentativas. Espere alguns minutos e tente de novo.","auth/network-request-failed":"Sem conexão com a internet.","auth/unauthorized-domain":"Domínio não autorizado no Firebase.","auth/operation-not-allowed":"Login por e-mail/senha desativado no Firebase."};document.getElementById("lm").textContent=(m[c]||"Erro ao entrar.")+" ("+c+")"})};
   auth.onAuthStateChanged(u=>{
-    if(!u){S.synced=false;showLogin("",login);return}
+    if(!u){S.synced=false;if(AUTO_SENHA&&!tried){tried=true;auth.signInWithEmailAndPassword(LOGIN_EMAIL,AUTO_SENHA).catch(()=>showLogin("Entre com a senha.",login));return}showLogin("",login);return}
     hideLogin();
     if(on)return;on=true;
     ref.on("value",snap=>{
