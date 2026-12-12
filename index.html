@@ -86,7 +86,7 @@ const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&
 const pad=n=>String(n).padStart(2,"0");
 const iso=(y,m,d)=>y+"-"+pad(m+1)+"-"+pad(d);
 const now=new Date();
-let S={tab:"painel",fmode:"mes",wk:null,y:now.getFullYear(),m:now.getMonth(),sel:iso(now.getFullYear(),now.getMonth(),now.getDate()),shows:[],synced:false,loaded:false,q:"",confirmDel:null};
+let S={tab:"painel",contatos:{},fmode:"mes",wk:null,y:now.getFullYear(),m:now.getMonth(),sel:iso(now.getFullYear(),now.getMonth(),now.getDate()),shows:[],synced:false,loaded:false,q:"",confirmDel:null};
 let dbCol=null;
 
 /* ---------- dados ---------- */
@@ -97,6 +97,7 @@ async function save(s){
   const i=S.shows.findIndex(x=>x.id===s.id);
   if(i>=0)S.shows[i]=s;else S.shows.push(s);
   if(dbCol){try{await dbCol.doc(s.id).set(s)}catch(e){}}
+  if(s.grupo&&s.whats){S.contatos[ckey(s.grupo)]=s.whats;if(dbCol&&dbCol.contato){try{await dbCol.contato(s.grupo,s.whats)}catch(e){}}}
   render();
 }
 async function remove(id){
@@ -192,6 +193,8 @@ function dados(){
 function listAll(all){const q=S.q.toLowerCase();return all.filter(s=>!q||(s.cidade+" "+s.local+" "+s.grupo).toLowerCase().includes(q)).map(showRow).join("")||`<p class="sub" style="padding:16px 0">Nada encontrado.</p>`}
 
 /* ---------- modal ---------- */
+function ckey(g){return String(g||"").trim().toLowerCase().replace(/[.#$\/\[\]\s]+/g,"_")}
+function numGrupo(g){const k=ckey(g);if(!k)return"";if(S.contatos[k])return S.contatos[k];const l=S.shows.filter(x=>ckey(x.grupo)===k&&x.whats).sort((a,b)=>(b.data+b.hora).localeCompare(a.data+a.hora));return l[0]?l[0].whats:""}
 function waLink(s){let n=(s.whats||"").replace(/\D/g,"");if(!n)return null;if(n.length<=11)n="55"+n;const [y,m,d]=s.data.split("-");const msg="Olá! Confirmando o show na minha agenda:\n\n📅 Data: "+d+"/"+m+"/"+y+"\n🕗 Horário: "+(s.hora||"a combinar")+"\n📍 Local: "+(s.local||"-")+(s.cidade?" – "+s.cidade:"")+"\n🎸 Instrumento: "+(s.instr||"-")+"\n💰 Valor: "+brl(s.cache)+"\n\nQualquer mudança me avise. Obrigado!";return "https://wa.me/"+n+"?text="+encodeURIComponent(msg)}
 function openForm(id){
   const s=S.shows.find(x=>x.id===id)||{id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),data:S.sel,hora:"20:00",instr:"Violão",pago:false,cache:"",despesa:""};
@@ -200,7 +203,7 @@ function openForm(id){
   document.getElementById("modal").innerHTML=`<div class="modal" data-a="bg"><div class="sheet"><div class="top"><h2>${isNew?"Novo show":"Editar show"}</h2><button class="btn s" data-a="close">Fechar</button></div>
    <div class="two">${f("data","Data","date")}${f("hora","Horário","time")}</div>
    ${f("local","Local (casa, bar, evento)","text","Ex.: Dona Tereza")}
-   <div class="two">${f("cidade","Cidade","text","Ex.: Bauru")}${f("grupo","Grupo / contratante","text","Ex.: PH")}</div>
+   <div class="two">${f("cidade","Cidade","text","Ex.: Bauru")}<label>Grupo / contratante</label><input id="f_grupo" list="gl" autocomplete="off" value="${esc(s.grupo)}" placeholder="Ex.: PH"><datalist id="gl">${[...new Set(S.shows.map(x=>(x.grupo||"").trim()).filter(Boolean))].map(g=>`<option value="${esc(g)}">`).join("")}</datalist></div>
    <label>Instrumento</label><select id="f_instr">${["Violão","Cavaquinho","Violão + Cavaquinho"].map(o=>`<option ${s.instr===o?"selected":""}>${o}</option>`).join("")}</select>
    <div class="two">${f("cache","Cachê (R$)","number","200")}${f("despesa","Despesas (R$)","number","0")}</div>
    <label class="chk"><input id="f_pago" type="checkbox" ${s.pago?"checked":""}> Cachê já recebido</label>
@@ -243,7 +246,7 @@ document.addEventListener("click",async e=>{
   else if(a==="wnow"){S.wk=null;render()}
   else if(a==="csv")exportCsv();
 });
-document.addEventListener("input",e=>{if(e.target.id==="q"){S.q=e.target.value;document.getElementById("lst").innerHTML=listAll([...S.shows].sort((a,b)=>(b.data+b.hora).localeCompare(a.data+a.hora)))}});
+document.addEventListener("input",e=>{if(e.target.id==="f_whats")e.target.dataset.auto="0";if(e.target.id==="f_grupo"){const w=document.getElementById("f_whats"),n=numGrupo(e.target.value);if(w&&n&&(!w.value||w.dataset.auto==="1")){w.value=n;w.dataset.auto="1"}}if(e.target.id==="q"){S.q=e.target.value;document.getElementById("lst").innerHTML=listAll([...S.shows].sort((a,b)=>(b.data+b.hora).localeCompare(a.data+a.hora)))}});
 
 async function exportCsv(){
   const rows=[["Data","Hora","Local","Cidade","Grupo","Instrumento","Cachê","Despesas","Lucro","Recebido"]];
@@ -267,13 +270,14 @@ function hideLogin(){document.getElementById("login").innerHTML=""}
   if(typeof firebase==="undefined"){S.loaded=true;showLogin("Não consegui carregar o Firebase. Abra pelo endereço do site (GitHub), com internet, e não pelo arquivo baixado.");return}
   firebase.initializeApp(FIREBASE_CONFIG);
   const auth=firebase.auth(),ref=firebase.database().ref("shows");
-  dbCol={doc:id=>({set:o=>ref.child(id).set(o),delete:()=>ref.child(id).remove()})};
+  dbCol={doc:id=>({set:o=>ref.child(id).set(o),delete:()=>ref.child(id).remove()}),contato:(g,n)=>firebase.database().ref("contatos/"+ckey(g)).set(n)};
   let on=false,tried=false;
   const login=pw=>{document.getElementById("lm").textContent="Entrando…";auth.signInWithEmailAndPassword(LOGIN_EMAIL,pw).catch(e=>{const c=e&&e.code||"";const m={"auth/invalid-credential":"Senha incorreta.","auth/wrong-password":"Senha incorreta.","auth/user-not-found":"Usuário agenda@pulse.app não existe no Firebase.","auth/too-many-requests":"Muitas tentativas. Espere alguns minutos e tente de novo.","auth/network-request-failed":"Sem conexão com a internet.","auth/unauthorized-domain":"Domínio não autorizado no Firebase.","auth/operation-not-allowed":"Login por e-mail/senha desativado no Firebase."};document.getElementById("lm").textContent=(m[c]||"Erro ao entrar.")+" ("+c+")"})};
   auth.onAuthStateChanged(u=>{
     if(!u){S.synced=false;if(AUTO_SENHA&&!tried){tried=true;auth.signInWithEmailAndPassword(LOGIN_EMAIL,AUTO_SENHA).catch(()=>showLogin("Entre com a senha.",login));return}showLogin("",login);return}
     hideLogin();
     if(on)return;on=true;
+    firebase.database().ref("contatos").on("value",sn=>{S.contatos=sn.val()||{}});
     ref.on("value",snap=>{
       const v=snap.val()||{};
       const nx=Object.entries(v).map(([id,o])=>({...o,id}));
