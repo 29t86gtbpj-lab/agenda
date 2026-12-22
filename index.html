@@ -143,7 +143,7 @@ function painel(){
 }
 
 function showRow(s){
-  return `<div class="row"><div style="display:flex;gap:12px;align-items:center"><div class="time">${esc(s.hora||"--:--")}</div><div><b>${esc(s.local||"Show")} · ${esc(s.cidade)}</b><div class="mut">${s.data.slice(8)}/${s.data.slice(5,7)} · ${esc(s.grupo||"")} ${s.instr?"· "+esc(s.instr):""}<br>${s.pago?'<span class="pago">Recebido</span>':'<span class="pend">A receber</span>'} · ${brl(s.cache)}</div></div></div><div style="display:flex;gap:6px"><button class="btn s" data-a="ics" data-id="${esc(s.id)}">📅</button>${s.whats?`<button class="btn s" data-a="wa" data-id="${esc(s.id)}">💬</button>`:""}<button class="btn s" data-a="edit" data-id="${esc(s.id)}">✎</button></div></div>`;
+  return `<div class="row"><div style="display:flex;gap:12px;align-items:center"><div class="time">${esc(s.hora||"--:--")}</div><div><b>${esc(s.local||"Show")} · ${esc(s.cidade)}</b><div class="mut">${s.data.slice(8)}/${s.data.slice(5,7)} · ${esc(s.grupo||"")} ${s.instr?"· "+esc(s.instr):""}<br>${s.pago?'<span class="pago">Recebido</span>':'<span class="pend">A receber</span>'} · ${brl(s.cache)}</div></div></div><div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;max-width:100px"><button class="btn s" data-a="pagar" data-id="${esc(s.id)}">${s.pago?"📤":"✅"}</button><button class="btn s" data-a="ics" data-id="${esc(s.id)}">📅</button>${s.whats?`<button class="btn s" data-a="wa" data-id="${esc(s.id)}">💬</button>`:""}<button class="btn s" data-a="edit" data-id="${esc(s.id)}">✎</button></div></div>`;
 }
 
 function agenda(){
@@ -205,6 +205,7 @@ document.addEventListener("visibilitychange",()=>{if(!document.hidden)checarLemb
 function baixarIcs(id){const s=S.shows.find(x=>x.id===id);const st=s&&startOf(s);if(!st)return;const f=d=>d.getFullYear()+pad(d.getMonth()+1)+pad(d.getDate())+"T"+pad(d.getHours())+pad(d.getMinutes())+"00";const en=new Date(st.getTime()+3*3600000);const t=x=>String(x||"").replace(/[\\;,]/g,m=>"\\"+m).replace(/\n/g," ");const L=["BEGIN:VCALENDAR","VERSION:2.0","PRODID:-//PULSE//PT","BEGIN:VEVENT","UID:"+s.id+"@pulse","DTSTAMP:"+new Date().toISOString().replace(/[-:]/g,"").slice(0,15)+"Z","DTSTART:"+f(st),"DTEND:"+f(en),"SUMMARY:"+t("SHOW "+(s.grupo?s.grupo+" - ":"")+(s.local||"")),"LOCATION:"+t((s.local||"")+(s.cidade?", "+s.cidade:"")),"DESCRIPTION:"+t("Valor: "+brl(s.cache)+" | Instrumento: "+(s.instr||"")),"BEGIN:VALARM","TRIGGER:-PT1H","ACTION:DISPLAY","DESCRIPTION:Show em 1 hora","END:VALARM","END:VEVENT","END:VCALENDAR"];const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([L.join("\r\n")],{type:"text/calendar"}));a.download="show.ics";a.click()}
 function ckey(g){return String(g||"").trim().toLowerCase().replace(/[.#$\/\[\]\s]+/g,"_")}
 function numGrupo(g){const k=ckey(g);if(!k)return"";if(S.contatos[k])return S.contatos[k];const l=S.shows.filter(x=>ckey(x.grupo)===k&&x.whats).sort((a,b)=>(b.data+b.hora).localeCompare(a.data+a.hora));return l[0]?l[0].whats:""}
+function waGrupo(s){const [y,m,d]=s.data.split("-");const msg="✅ CACHÊ RECEBIDO\n\n👥 Grupo: "+(s.grupo||"-")+"\n📅 Data: "+d+"/"+m+"/"+y+"\n🕗 Horário: "+(s.hora||"-")+"\n📍 Local: "+(s.local||"-")+(s.cidade?" – "+s.cidade:"")+"\n💰 Valor: "+brl(s.cache);return "https://wa.me/?text="+encodeURIComponent(msg)}
 function waLink(s){let n=(s.whats||"").replace(/\D/g,"");if(!n)return null;if(n.length<=11)n="55"+n;const [y,m,d]=s.data.split("-");const msg="Olá! Confirmando o show na minha agenda:\n\n📅 Data: "+d+"/"+m+"/"+y+"\n🕗 Horário: "+(s.hora||"a combinar")+"\n📍 Local: "+(s.local||"-")+(s.cidade?" – "+s.cidade:"")+"\n🎸 Instrumento: "+(s.instr||"-")+"\n💰 Valor: "+brl(s.cache)+"\n\nQualquer mudança me avise. Obrigado!";return "https://wa.me/"+n+"?text="+encodeURIComponent(msg)}
 function openForm(id){
   const s=S.shows.find(x=>x.id===id)||{id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),data:S.sel,hora:"20:00",instr:"Violão",pago:false,cache:"",despesa:""};
@@ -219,7 +220,7 @@ function openForm(id){
    <label class="chk"><input id="f_pago" type="checkbox" ${s.pago?"checked":""}> Cachê já recebido</label>
    ${f("whats","WhatsApp do contratante (com DDD)","tel","14 99999-9999")}
    ${f("obs","Observações","text","")}
-   <button class="btn" style="width:100%;margin-top:18px" data-a="savewa" data-id="${esc(s.id)}">💬 Salvar e enviar no WhatsApp</button><div style="display:flex;gap:10px;margin-top:10px"><button class="btn p" style="flex:1" data-a="save" data-id="${esc(s.id)}">Salvar</button>${isNew?"":`<button class="btn d" data-a="del" data-id="${esc(s.id)}">${S.confirmDel===s.id?"Confirmar exclusão":"Excluir"}</button>`}</div></div></div>`;
+   <button class="btn" style="width:100%;margin-top:18px" data-a="savewa" data-id="${esc(s.id)}">💬 Salvar e enviar no WhatsApp</button><button class="btn" style="width:100%;margin-top:10px" data-a="pagowa" data-id="${esc(s.id)}">✅ Cachê pago · enviar no grupo</button><div style="display:flex;gap:10px;margin-top:10px"><button class="btn p" style="flex:1" data-a="save" data-id="${esc(s.id)}">Salvar</button>${isNew?"":`<button class="btn d" data-a="del" data-id="${esc(s.id)}">${S.confirmDel===s.id?"Confirmar exclusão":"Excluir"}</button>`}</div></div></div>`;
 }
 function closeModal(){document.getElementById("modal").innerHTML=""}
 function readForm(id){
@@ -249,6 +250,8 @@ document.addEventListener("click",async e=>{
   else if(a==="close")closeModal();
   else if(a==="save"){const s=readForm(t.dataset.id);if(s){closeModal();S.sel=s.data;S.y=+s.data.slice(0,4);S.m=+s.data.slice(5,7)-1;await save(s)}}
   else if(a==="del"){if(S.confirmDel===t.dataset.id)remove(t.dataset.id);else{S.confirmDel=t.dataset.id;t.textContent="Confirmar exclusão"}}
+  else if(a==="pagar"){const x=S.shows.find(z=>z.id===t.dataset.id);if(x){window.open(waGrupo(x),"_blank");if(!x.pago)await save({...x,pago:true})}}
+  else if(a==="pagowa"){const x=readForm(t.dataset.id);if(x){x.pago=true;window.open(waGrupo(x),"_blank");closeModal();S.sel=x.data;S.y=+x.data.slice(0,4);S.m=+x.data.slice(5,7)-1;await save(x)}}
   else if(a==="ics")baixarIcs(t.dataset.id);
   else if(a==="notif"){try{if("Notification" in window){Notification.requestPermission().then(p=>alertar(p==="granted"?"AVISOS ATIVADOS NESTE CELULAR":"AVISOS NEGADOS NESTE CELULAR",true))}else alertar("ESTE NAVEGADOR NÃO MOSTRA NOTIFICAÇÃO DO SISTEMA. OS AVISOS APARECEM DENTRO DO APP.",false)}catch(e){}}
   else if(a==="wa"){const x=S.shows.find(z=>z.id===t.dataset.id);const u=x&&waLink(x);if(u)window.open(u,"_blank")}
