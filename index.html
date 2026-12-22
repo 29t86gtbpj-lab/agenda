@@ -65,6 +65,8 @@ input,select,textarea{width:100%;background:var(--bg);border:1px solid var(--lin
 .sync{font-size:12px;color:var(--mut);display:flex;align-items:center;gap:6px}.sync i{width:8px;height:8px;border-radius:50%;background:var(--warn)}.sync.ok i{background:var(--g)}
 .pill{background:var(--card2);border:1px solid var(--line);border-radius:999px;padding:6px 12px;font-weight:700;font-size:13px}
 .pago{color:var(--g)}.pend{color:var(--warn)}
+input:not([type=password]):not([type=date]):not([type=time]):not([type=number]):not([type=checkbox]),textarea{text-transform:uppercase}
+.alertbox{position:fixed;left:12px;right:12px;top:calc(12px + env(safe-area-inset-top,0px));background:var(--warn);color:#2a1700;font-weight:800;border-radius:16px;padding:14px 16px;z-index:30;box-shadow:0 8px 24px #000a;font-size:14px;cursor:pointer}.alertbox.ok{background:var(--g);color:#031330}
 .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(86px + env(safe-area-inset-bottom,0px));background:var(--g);color:#031330;font-weight:800;font-size:13px;padding:10px 16px;border-radius:999px;z-index:20;box-shadow:0 6px 20px #0008}
 </style>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
@@ -76,6 +78,7 @@ input,select,textarea{width:100%;background:var(--bg);border:1px solid var(--lin
 <div class="tabs"><div id="tabs"></div></div>
 <div id="modal"></div>
 <div id="toast"></div>
+<div id="alertbox"></div>
 <div id="login"></div>
 <script>
 const MES=["Janeiro","Fevereiro","Março","Abril","Maio","Junho","Julho","Agosto","Setembro","Outubro","Novembro","Dezembro"];
@@ -95,7 +98,7 @@ function sum(a,f){return a.reduce((t,s)=>t+(+f(s)||0),0)}
 function groupBy(a,k){const o={};a.forEach(s=>{const key=(s[k]||"—").trim()||"—";(o[key]=o[key]||[]).push(s)});return Object.entries(o).map(([n,l])=>({n,c:l.length,v:sum(l,x=>x.cache),l:sum(l,x=>x.cache-(x.despesa||0))})).sort((a,b)=>b.v-a.v)}
 async function save(s){
   const i=S.shows.findIndex(x=>x.id===s.id);
-  if(i>=0)S.shows[i]=s;else S.shows.push(s);
+  const antes=i>=0?!!S.shows[i].pago:false;if(i>=0)S.shows[i]=s;else S.shows.push(s);if(s.pago&&!antes)alertar("💰 RECEBIDO "+brl(s.cache)+" DO GRUPO "+(s.grupo||"—"),true);
   if(dbCol){try{await dbCol.doc(s.id).set(s)}catch(e){}}
   if(s.grupo&&s.whats){S.contatos[ckey(s.grupo)]=s.whats;if(dbCol&&dbCol.contato){try{await dbCol.contato(s.grupo,s.whats)}catch(e){}}}
   render();
@@ -140,7 +143,7 @@ function painel(){
 }
 
 function showRow(s){
-  return `<div class="row"><div style="display:flex;gap:12px;align-items:center"><div class="time">${esc(s.hora||"--:--")}</div><div><b>${esc(s.local||"Show")} · ${esc(s.cidade)}</b><div class="mut">${s.data.slice(8)}/${s.data.slice(5,7)} · ${esc(s.grupo||"")} ${s.instr?"· "+esc(s.instr):""}<br>${s.pago?'<span class="pago">Recebido</span>':'<span class="pend">A receber</span>'} · ${brl(s.cache)}</div></div></div><div style="display:flex;gap:6px">${s.whats?`<button class="btn s" data-a="wa" data-id="${esc(s.id)}">💬</button>`:""}<button class="btn s" data-a="edit" data-id="${esc(s.id)}">✎</button></div></div>`;
+  return `<div class="row"><div style="display:flex;gap:12px;align-items:center"><div class="time">${esc(s.hora||"--:--")}</div><div><b>${esc(s.local||"Show")} · ${esc(s.cidade)}</b><div class="mut">${s.data.slice(8)}/${s.data.slice(5,7)} · ${esc(s.grupo||"")} ${s.instr?"· "+esc(s.instr):""}<br>${s.pago?'<span class="pago">Recebido</span>':'<span class="pend">A receber</span>'} · ${brl(s.cache)}</div></div></div><div style="display:flex;gap:6px"><button class="btn s" data-a="ics" data-id="${esc(s.id)}">📅</button>${s.whats?`<button class="btn s" data-a="wa" data-id="${esc(s.id)}">💬</button>`:""}<button class="btn s" data-a="edit" data-id="${esc(s.id)}">✎</button></div></div>`;
 }
 
 function agenda(){
@@ -186,6 +189,7 @@ function dados(){
   const all=[...S.shows].sort((a,b)=>(b.data+b.hora).localeCompare(a.data+a.hora));
   return `<div class="eyebrow">Seus dados</div><h1>Dados</h1>${syncBadge()}
   <div class="card"><h2>Como usar nos dois celulares</h2><p class="sub" style="margin-top:8px">Mande o endereço do site e a senha para quem vai usar. Quem entrar com a senha vê e edita a mesma agenda, e tudo que alguém mudar aparece nos outros celulares na hora.</p></div>
+  <div class="card"><h2>Avisos</h2><p class="sub" style="margin:8px 0 12px">Lembrete 1 hora antes do show e aviso quando um valor for recebido. Funciona com o app aberto. Use o botão 📅 de cada show para criar um alarme no calendário do celular.</p><button class="btn s" data-a="notif">🔔 Ativar avisos neste celular</button></div>
   <div class="card"><div class="top"><div><h2>Todos os shows</h2><p class="sub">${all.length} cadastrados</p></div><button class="btn s" data-a="csv">Baixar CSV</button></div>
    <input id="q" placeholder="Buscar por cidade, local…" value="${esc(S.q)}" style="margin-top:12px">
    <div id="lst">${listAll(all)}</div></div>`;
@@ -193,6 +197,12 @@ function dados(){
 function listAll(all){const q=S.q.toLowerCase();return all.filter(s=>!q||(s.cidade+" "+s.local+" "+s.grupo).toLowerCase().includes(q)).map(showRow).join("")||`<p class="sub" style="padding:16px 0">Nada encontrado.</p>`}
 
 /* ---------- modal ---------- */
+function alertar(msg,ok){const b=document.getElementById("alertbox");b.innerHTML='<div class="alertbox '+(ok?"ok":"")+'" onclick="this.remove()">'+esc(msg)+'</div>';try{navigator.vibrate&&navigator.vibrate([200,100,200])}catch(e){}setTimeout(()=>{b.innerHTML=""},15000);try{if("Notification" in window&&Notification.permission==="granted")new Notification("PULSE",{body:msg})}catch(e){}}
+function startOf(s){if(!s.data||!s.hora)return null;const [y,m,d]=s.data.split("-"),[h,mi]=s.hora.split(":");return new Date(+y,+m-1,+d,+h,+mi)}
+function checarLembretes(){if(!S.shows.length)return;const now=Date.now();S.shows.forEach(s=>{const st=startOf(s);if(!st)return;const df=st-now;if(df>0&&df<=3600000){const k="pulse_rem_"+s.id+"_"+s.data+"_"+s.hora;let ja=false;try{ja=localStorage.getItem(k)}catch(e){}if(ja)return;try{localStorage.setItem(k,"1")}catch(e){}alertar("⏰ SHOW EM "+Math.max(1,Math.round(df/60000))+" MIN · "+s.hora+" · "+(s.local||"")+" · "+(s.cidade||"")+" · "+s.data.slice(8)+"/"+s.data.slice(5,7))}})}
+setInterval(checarLembretes,30000);
+document.addEventListener("visibilitychange",()=>{if(!document.hidden)checarLembretes()});
+function baixarIcs(id){const s=S.shows.find(x=>x.id===id);const st=s&&startOf(s);if(!st)return;const f=d=>d.getFullYear()+pad(d.getMonth()+1)+pad(d.getDate())+"T"+pad(d.getHours())+pad(d.getMinutes())+"00";const en=new Date(st.getTime()+3*3600000);const t=x=>String(x||"").replace(/[\\;,]/g,m=>"\\"+m).replace(/\n/g," ");const L=["BEGIN:VCALENDAR","VERSION:2.0","PRODID:-//PULSE//PT","BEGIN:VEVENT","UID:"+s.id+"@pulse","DTSTAMP:"+new Date().toISOString().replace(/[-:]/g,"").slice(0,15)+"Z","DTSTART:"+f(st),"DTEND:"+f(en),"SUMMARY:"+t("SHOW "+(s.grupo?s.grupo+" - ":"")+(s.local||"")),"LOCATION:"+t((s.local||"")+(s.cidade?", "+s.cidade:"")),"DESCRIPTION:"+t("Valor: "+brl(s.cache)+" | Instrumento: "+(s.instr||"")),"BEGIN:VALARM","TRIGGER:-PT1H","ACTION:DISPLAY","DESCRIPTION:Show em 1 hora","END:VALARM","END:VEVENT","END:VCALENDAR"];const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([L.join("\r\n")],{type:"text/calendar"}));a.download="show.ics";a.click()}
 function ckey(g){return String(g||"").trim().toLowerCase().replace(/[.#$\/\[\]\s]+/g,"_")}
 function numGrupo(g){const k=ckey(g);if(!k)return"";if(S.contatos[k])return S.contatos[k];const l=S.shows.filter(x=>ckey(x.grupo)===k&&x.whats).sort((a,b)=>(b.data+b.hora).localeCompare(a.data+a.hora));return l[0]?l[0].whats:""}
 function waLink(s){let n=(s.whats||"").replace(/\D/g,"");if(!n)return null;if(n.length<=11)n="55"+n;const [y,m,d]=s.data.split("-");const msg="Olá! Confirmando o show na minha agenda:\n\n📅 Data: "+d+"/"+m+"/"+y+"\n🕗 Horário: "+(s.hora||"a combinar")+"\n📍 Local: "+(s.local||"-")+(s.cidade?" – "+s.cidade:"")+"\n🎸 Instrumento: "+(s.instr||"-")+"\n💰 Valor: "+brl(s.cache)+"\n\nQualquer mudança me avise. Obrigado!";return "https://wa.me/"+n+"?text="+encodeURIComponent(msg)}
@@ -215,7 +225,7 @@ function closeModal(){document.getElementById("modal").innerHTML=""}
 function readForm(id){
   const v=k=>document.getElementById("f_"+k).value;
   const d=v("data");if(!d)return null;
-  return{id,data:d,hora:v("hora"),local:v("local").trim(),cidade:v("cidade").trim(),grupo:v("grupo").trim(),instr:v("instr"),cache:+v("cache")||0,despesa:+v("despesa")||0,pago:document.getElementById("f_pago").checked,obs:v("obs").trim(),whats:v("whats").trim()};
+  return{id,data:d,hora:v("hora"),local:v("local").trim().toUpperCase(),cidade:v("cidade").trim().toUpperCase(),grupo:v("grupo").trim().toUpperCase(),instr:v("instr"),cache:+v("cache")||0,despesa:+v("despesa")||0,pago:document.getElementById("f_pago").checked,obs:v("obs").trim().toUpperCase(),whats:v("whats").trim()};
 }
 
 /* ---------- render / eventos ---------- */
@@ -239,6 +249,8 @@ document.addEventListener("click",async e=>{
   else if(a==="close")closeModal();
   else if(a==="save"){const s=readForm(t.dataset.id);if(s){closeModal();S.sel=s.data;S.y=+s.data.slice(0,4);S.m=+s.data.slice(5,7)-1;await save(s)}}
   else if(a==="del"){if(S.confirmDel===t.dataset.id)remove(t.dataset.id);else{S.confirmDel=t.dataset.id;t.textContent="Confirmar exclusão"}}
+  else if(a==="ics")baixarIcs(t.dataset.id);
+  else if(a==="notif"){try{if("Notification" in window){Notification.requestPermission().then(p=>alertar(p==="granted"?"AVISOS ATIVADOS NESTE CELULAR":"AVISOS NEGADOS NESTE CELULAR",true))}else alertar("ESTE NAVEGADOR NÃO MOSTRA NOTIFICAÇÃO DO SISTEMA. OS AVISOS APARECEM DENTRO DO APP.",false)}catch(e){}}
   else if(a==="wa"){const x=S.shows.find(z=>z.id===t.dataset.id);const u=x&&waLink(x);if(u)window.open(u,"_blank")}
   else if(a==="savewa"){const x=readForm(t.dataset.id);if(x){const u=waLink(x);if(!u){const tt=document.getElementById("toast");tt.innerHTML='<div class="toast">Preencha o WhatsApp do contratante</div>';setTimeout(()=>{tt.innerHTML=""},3000);return}window.open(u,"_blank");closeModal();S.sel=x.data;S.y=+x.data.slice(0,4);S.m=+x.data.slice(5,7)-1;await save(x)}}
   else if(a==="fmode"){S.fmode=t.dataset.v;render()}
@@ -282,7 +294,8 @@ function hideLogin(){document.getElementById("login").innerHTML=""}
       const v=snap.val()||{};
       const nx=Object.entries(v).map(([id,o])=>({...o,id}));
       if(S.synced){const loc=Object.fromEntries(S.shows.map(x=>[x.id,JSON.stringify(x)]));const diff=nx.some(x=>loc[x.id]!==JSON.stringify(x))||nx.length!==S.shows.length;if(diff){const t=document.getElementById("toast");t.innerHTML='<div class="toast">Agenda atualizada por outra pessoa</div>';setTimeout(()=>{t.innerHTML=""},3500)}}
-      S.shows=nx;S.synced=true;S.loaded=true;
+      if(S.synced){const pv=Object.fromEntries(S.shows.map(x=>[x.id,!!x.pago]));nx.forEach(x=>{if(x.pago&&pv[x.id]!==true)alertar("💰 RECEBIDO "+brl(x.cache)+" DO GRUPO "+(x.grupo||"—"),true)})}
+      S.shows=nx;S.synced=true;S.loaded=true;checarLembretes();
       if(!document.getElementById("modal").innerHTML)render();
     },()=>{S.loaded=true;S.synced=false;render()});
   });
